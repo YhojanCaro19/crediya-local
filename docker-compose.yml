@@ -1,0 +1,83 @@
+# HU-5: levanta TODO CrediYa con un solo comando:  docker compose up -d --build
+name: crediya
+
+services:
+  db-autenticacion:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: autenticacion
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    volumes:
+      - datos-autenticacion:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d autenticacion"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - crediya-red
+
+  db-solicitudes:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: solicitudes
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    volumes:
+      - datos-solicitudes:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d solicitudes"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - crediya-red
+
+  autenticacion:
+    build: ./crediya-autenticacion
+    image: crediya/autenticacion:1.0.0
+    ports:
+      - "${AUTENTICACION_PUERTO:-8090}:8080"
+    environment:
+      DB_URL: r2dbc:postgresql://db-autenticacion:5432/autenticacion
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      JWT_SECRET: ${JWT_SECRET:-Y3JlZGl5YS1jbGF2ZS1zZWNyZXRhLXBhcmEtZmlybWFyLWxvcy10b2tlbnMtand0LTIwMjY=}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@crediya.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin123*}
+    depends_on:
+      db-autenticacion:
+        condition: service_healthy
+    restart: on-failure
+    networks:
+      - crediya-red
+
+  solicitudes:
+    build: ./crediya-solicitudes
+    image: crediya/solicitudes:1.0.0
+    ports:
+      - "${SOLICITUDES_PUERTO:-8091}:8080"
+    environment:
+      DB_URL: r2dbc:postgresql://db-solicitudes:5432/solicitudes
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      JWT_SECRET: ${JWT_SECRET:-Y3JlZGl5YS1jbGF2ZS1zZWNyZXRhLXBhcmEtZmlybWFyLWxvcy10b2tlbnMtand0LTIwMjY=}
+      # Comunicacion entre microservicios usando el NOMBRE del servicio de Docker Compose
+      AUTENTICACION_URL: http://autenticacion:8080
+    depends_on:
+      db-solicitudes:
+        condition: service_healthy
+      autenticacion:
+        condition: service_healthy
+    restart: on-failure
+    networks:
+      - crediya-red
+
+networks:
+  crediya-red:
+    driver: bridge
+
+volumes:
+  datos-autenticacion:
+  datos-solicitudes:
